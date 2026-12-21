@@ -1,6 +1,24 @@
 // Demo-line test: scripted fake AI + fake MongoDB, no API keys needed.
 // Checks that the role-play booking saves nothing and the discovery call is really booked.
 process.env.SKIP_SIGNATURE_CHECK = 'true';
+process.env.CLIENTS_JSON = JSON.stringify({
+  '+15550001111': {
+    name: 'AI Web Tool Service',
+    ownerPhone: '+15559998888',
+    ringSeconds: 20,
+    textBackMessage: 'Sorry we missed your call.',
+    aiMode: 'always',
+    demo: true,
+    ownerName: 'Waqas',
+    about: 'AI Web Tool Service sets up AI receptionists for local service businesses.',
+    timezone: 'America/Los_Angeles',
+    slotMinutes: 30,
+    hours: {
+      mon: ['09:00', '18:00'], tue: ['09:00', '18:00'], wed: ['09:00', '18:00'],
+      thu: ['09:00', '18:00'], fri: ['09:00', '17:00'],
+    },
+  },
+});
 
 const store = [];
 const col = {
@@ -22,7 +40,7 @@ const { DateTime } = require('luxon');
 const { server, wss, getBiz } = require('./server');
 const { handleSession } = require('./receptionist');
 
-const T = '+19163138648', C = '+15557776666';
+const T = '+15550001111', C = '+15557776666';
 const biz = getBiz(T);
 let d = DateTime.now().setZone(biz.timezone).plus({ days: 1 });
 while (d.weekday !== 3) d = d.plus({ days: 1 }); // next Wednesday

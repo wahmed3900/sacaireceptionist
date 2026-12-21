@@ -143,3 +143,7 @@ vite.config.ts.timestamp-*
 .vite/
 # Local demo-request leads (contact info)
 data/
+
+# Business and prospect contact files (contain phone numbers / PII)
+clients.json
+leads.json

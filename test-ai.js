@@ -1,6 +1,20 @@
 // Simulates an AI receptionist call with a scripted fake AI and a fake MongoDB
 // collection, so this runs with no API keys and no real database.
 process.env.SKIP_SIGNATURE_CHECK = 'true';
+process.env.CLIENTS_JSON = JSON.stringify({
+  '+15550001111': {
+    name: 'ABC Heating & Air',
+    ownerPhone: '+15559998888',
+    ringSeconds: 20,
+    textBackMessage: 'Sorry we missed your call. We will text you right back.',
+    aiMode: 'after-missed',
+    timezone: 'America/Detroit',
+    slotMinutes: 120,
+    hours: { tue: ['08:00', '18:00'] },
+    services: ['AC repair'],
+    about: 'ABC Heating & Air repairs furnaces and air conditioners.',
+  },
+});
 
 // --- fake MongoDB, injected before anything requires 'mongodb' ---
 function makeFakeMongoModule() {

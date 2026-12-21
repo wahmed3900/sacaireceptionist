@@ -10,7 +10,7 @@ const anthropic = new Anthropic({
 async function generateAndSendEmails() {
   const leadsPath = path.join(__dirname, '..', 'leads.json');
   if (!fs.existsSync(leadsPath)) {
-    console.error('leads.json not found!');
+    console.error('leads.json not found! Copy leads.example.json to leads.json first.');
     return;
   }
 

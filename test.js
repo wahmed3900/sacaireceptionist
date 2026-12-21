@@ -1,4 +1,15 @@
 process.env.SKIP_SIGNATURE_CHECK='true';
+process.env.CLIENTS_JSON = JSON.stringify({
+  '+15550001111': {
+    name: 'ABC Heating & Air',
+    ownerPhone: '+15559998888',
+    ringSeconds: 20,
+    textBackMessage: 'Sorry we missed your call. We will text you right back.',
+    timezone: 'America/Detroit',
+    slotMinutes: 120,
+    hours: { tue: ['08:00', '18:00'] },
+  },
+});
 const { app, getBiz } = require('./server');
 delete getBiz('+15550001111').aiMode; // test plain text-back mode
 const s = app.listen(3999, async () => {

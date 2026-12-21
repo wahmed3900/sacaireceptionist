@@ -1,0 +1,16 @@
+[
+  {
+    "id": 1,
+    "category": "plumbing",
+    "name": "Example Plumbing",
+    "city": "Sacramento, CA",
+    "website": "https://example.com/",
+    "contact_url": "https://example.com/contact",
+    "phone_on_site": "555-0100",
+    "phone": "+15555550100",
+    "has_chatbot": false,
+    "has_live_chat": false,
+    "pain_point": "Sample pain point for outreach testing",
+    "outreach_angle": "Sample outreach angle"
+  }
+]
