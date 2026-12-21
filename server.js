@@ -1,22 +1,25 @@
 // Missed-Call Text-Back + AI Receptionist — one server, many clients.
-// Each client business gets its own Twilio number, listed in clients.json.
+// Each client business gets its own Twilio number from CLIENTS_JSON, clients.json, or MongoDB.
 require('dotenv').config({ quiet: true });
 const http = require('http');
 const express = require('express');
 const twilio = require('twilio');
 const { WebSocketServer } = require('ws');
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { handleSession } = require('./receptionist');
 const outreach = require('./outreach');
+const { clients, getBiz, firstClient, hydrateClientsFromMongo } = require('./clients');
 
 const app = express();
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use((req, res, next) => {
-  console.log(`>>> ${req.method} ${req.originalUrl} | To=${req.body?.To} From=${req.body?.From}`);
-  next()
+  // Body parsers leave req.body undefined when the request has no payload.
+  if (!req.body || typeof req.body !== 'object') req.body = {};
+  // Log method and path only: avoid query-string secrets and caller phone numbers.
+  console.log(`>>> ${req.method} ${req.path}`);
+  next();
 });
 
 const {
@@ -32,26 +35,36 @@ console.log(`[BOOT] Twilio client: ${client ? 'ACTIVE (SID=' + TWILIO_ACCOUNT_SI
 
 const { VoiceResponse, MessagingResponse } = twilio.twiml;
 
-// clients.json maps each Twilio number -> business settings
-const clients = JSON.parse(fs.readFileSync(__dirname + '/clients.json', 'utf8'));
-for (const n in clients) clients[n].twilioNumber = n;
-const getBiz = (twilioNumber) => clients[twilioNumber];
-
 // Remembers the last customer who texted each business, so the owner can just reply.
 const lastCustomer = {};
 
+function twilioRequestParams(req) {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    return req.query && typeof req.query === 'object' ? req.query : {};
+  }
+  return req.body && typeof req.body === 'object' ? req.body : {};
+}
+
 // Only accept requests that really come from Twilio
 function verifyTwilio(req, res, next) {
-  if (SKIP_SIGNATURE_CHECK === 'true') return next();
+  // Signature bypass is allowed only outside production (e.g. local simulated tests).
+  if (SKIP_SIGNATURE_CHECK === 'true' && process.env.NODE_ENV !== 'production') return next();
   if (!TWILIO_AUTH_TOKEN || !PUBLIC_URL) {
+    console.error('Twilio signature validation is not configured.');
     return res.status(503).send('Webhook validation unavailable');
   }
-  const ok = twilio.validateRequest(
-    TWILIO_AUTH_TOKEN,
-    req.headers['x-twilio-signature'] || '',
-    PUBLIC_URL.replace(/\/$/, '') + req.originalUrl,
-    req.body
-  );
+  let ok = false;
+  try {
+    ok = twilio.validateRequest(
+      TWILIO_AUTH_TOKEN,
+      req.headers['x-twilio-signature'] || '',
+      PUBLIC_URL.replace(/\/$/, '') + req.originalUrl,
+      twilioRequestParams(req)
+    );
+  } catch (e) {
+    console.warn('Twilio signature validation failed:', e.message);
+    ok = false;
+  }
   return ok ? next() : res.status(403).send('Forbidden');
 }
 
@@ -190,7 +203,8 @@ app.get('/bookings', requireAdmin, async (req, res) => {
     const all = await require('./calendar').load();
     res.json(all.filter(b => b.start >= now).sort((a, b) => a.start.localeCompare(b.start)));
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Bookings load failed:', e.message);
+    res.status(500).json({ error: 'Unable to load bookings' });
   }
 });
 
@@ -281,11 +295,16 @@ app.post('/demo-request', async (req, res) => {
   }
   console.log('[DEMO REQUEST]', JSON.stringify(lead));
   try {
-    const [from, biz] = Object.entries(clients).find(([, c]) => c.demo) || Object.entries(clients)[0];
-    const text = `New demo request (sacaireceptionist.com)\n${lead.name} - ${lead.business}\n${lead.phone}` +
-      (lead.email ? `\n${lead.email}` : '') + `\nTrade: ${lead.trade}` +
-      (lead.missedCalls ? `\nMissed calls: ${lead.missedCalls}` : '') + (lead.notes ? `\n${lead.notes}` : '');
-    await sendSms(from, biz.ownerPhone, text.slice(0, 1500));
+    const demoEntry = Object.entries(clients).find(([, c]) => c.demo) || Object.entries(clients)[0];
+    if (demoEntry) {
+      const [from, biz] = demoEntry;
+      const text = `New demo request (sacaireceptionist.com)\n${lead.name} - ${lead.business}\n${lead.phone}` +
+        (lead.email ? `\n${lead.email}` : '') + `\nTrade: ${lead.trade}` +
+        (lead.missedCalls ? `\nMissed calls: ${lead.missedCalls}` : '') + (lead.notes ? `\n${lead.notes}` : '');
+      await sendSms(from, biz.ownerPhone, text.slice(0, 1500));
+    } else {
+      console.warn('[DEMO REQUEST] No client configured; skipping owner SMS');
+    }
   } catch (e) {
     console.error('Demo request text failed:', e.message);
   }
@@ -322,7 +341,8 @@ app.post('/outreach', requireAdmin, async (req, res) => {
     return res.json({ status: 'already_contacted', phone });
   }
 
-  const biz = Object.values(clients)[0];
+  const biz = firstClient();
+  if (!biz) return res.status(503).json({ error: 'No client configured' });
   const fromNumber = biz.twilioNumber;
 
   try {
@@ -346,9 +366,14 @@ app.post('/outreach', requireAdmin, async (req, res) => {
   }
 });
 
-app.all('/outreach-twiml', (req, res) => {
-  const biz = Object.values(clients)[0];
+app.all('/outreach-twiml', verifyTwilio, (req, res) => {
+  const biz = firstClient();
   const twiml = new VoiceResponse();
+  if (!biz) {
+    twiml.say('Sorry, this number is not set up.');
+    twiml.hangup();
+    return res.type('text/xml').send(twiml.toString());
+  }
   const connect = twiml.connect({ action: '/relay-end' });
   connect.conversationRelay({
     url: PUBLIC_URL.replace(/^http/, 'ws') + '/relay',
@@ -381,7 +406,8 @@ app.get('/outreach-log', requireAdmin, async (req, res) => {
   try {
     res.json(await outreach.loadLog());
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('Outreach log load failed:', e.message);
+    res.status(500).json({ error: 'Unable to load outreach log' });
   }
 });
 
@@ -434,7 +460,18 @@ wss.on('connection', (ws) => {
   handleSession(ws, { getBiz, sendSms });
 });
 
-if (require.main === module) {
-  server.listen(PORT, () => console.log(`Listening on ${PORT}`));
+async function start() {
+  if (!firstClient()) {
+    await hydrateClientsFromMongo();
+  }
+  // Render requires binding to 0.0.0.0 and process.env.PORT.
+  server.listen(PORT, '0.0.0.0', () => console.log(`Listening on ${PORT}`));
 }
-module.exports = { app, server, wss, lastCustomer, getBiz, sendSms };
+
+if (require.main === module) {
+  start().catch((e) => {
+    console.error('[BOOT] Failed to start:', e.message);
+    process.exit(1);
+  });
+}
+module.exports = { app, server, wss, lastCustomer, getBiz, sendSms, clients };

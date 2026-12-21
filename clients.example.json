@@ -1,0 +1,24 @@
+{
+  "+15550001111": {
+    "name": "Example Plumbing Co",
+    "ownerPhone": "+15559998888",
+    "ringSeconds": 20,
+    "textBackMessage": "Hi, this is Example Plumbing Co! Sorry we missed your call. Reply here and we'll get right back to you.",
+    "aiMode": "always",
+    "demo": true,
+    "ownerName": "Owner",
+    "aiGreeting": "Hi, thanks for calling Example Plumbing Co! How can I help you today?",
+    "about": "Example Plumbing Co is a sample client used to show the expected clients.json shape.",
+    "services": ["Drain cleaning", "Water heater repair"],
+    "serviceArea": "Sacramento and surrounding areas",
+    "timezone": "America/Los_Angeles",
+    "slotMinutes": 30,
+    "hours": {
+      "mon": ["09:00", "18:00"],
+      "tue": ["09:00", "18:00"],
+      "wed": ["09:00", "18:00"],
+      "thu": ["09:00", "18:00"],
+      "fri": ["09:00", "17:00"]
+    }
+  }
+}

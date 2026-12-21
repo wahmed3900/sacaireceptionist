@@ -32,7 +32,7 @@ const PAUSE_MS   = 2500; // pause between sends to avoid Twilio rate limits
 
 if (!fs.existsSync(leadsFile)) {
   console.error(`Leads file not found: ${leadsFile}`);
-  console.error('Create leads.json with an array of phone numbers and re-run.');
+  console.error('Copy leads.example.json to leads.json, add prospect phone numbers, and re-run.');
   process.exit(1);
 }
 
