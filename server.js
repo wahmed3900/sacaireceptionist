@@ -12,6 +12,46 @@ const outreach = require('./outreach');
 const { clients, getBiz, firstClient, hydrateClientsFromMongo } = require('./clients');
 
 const app = express();
+
+const CANONICAL_ORIGIN = 'https://sacaireceptionist.com';
+const REDIRECT_HOSTS = new Set(['getsacreceptionist.com', 'www.getsacreceptionist.com']);
+
+// Read a single-valued header. Multi-value / comma-joined values are ignored so a
+// client cannot spoof Host or X-Forwarded-Host behind the Render/Cloudflare proxy.
+function singleHeaderValue(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes(',')) return '';
+  return trimmed;
+}
+
+function normalizeHost(value) {
+  const raw = singleHeaderValue(value);
+  if (!raw) return '';
+  return raw.replace(/:\d+$/, '').toLowerCase();
+}
+
+function requestHost(req) {
+  const host = normalizeHost(req.headers.host);
+  // A usable Host wins. This keeps sacaireceptionist.com, onrender, and localhost
+  // from being redirected by a spoofed X-Forwarded-Host.
+  if (host) return host;
+  return normalizeHost(req.headers['x-forwarded-host']);
+}
+
+// Keep the redirect on the canonical origin even if the path looks protocol-relative.
+function canonicalRedirectUrl(originalUrl) {
+  let pathAndQuery = typeof originalUrl === 'string' && originalUrl ? originalUrl : '/';
+  if (!pathAndQuery.startsWith('/')) pathAndQuery = '/' + pathAndQuery;
+  pathAndQuery = pathAndQuery.replace(/\\/g, '/').replace(/^\/+/, '/');
+  return CANONICAL_ORIGIN + pathAndQuery;
+}
+
+app.use((req, res, next) => {
+  if (!REDIRECT_HOSTS.has(requestHost(req))) return next();
+  return res.redirect(301, canonicalRedirectUrl(req.originalUrl));
+});
+
 app.use(express.urlencoded({ extended: false }));
 app.use(express.json());
 app.use((req, res, next) => {
